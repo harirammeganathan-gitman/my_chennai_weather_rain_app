@@ -1,87 +1,122 @@
 # Chennai Rain Prediction
 
-A completed machine learning project that predicts whether it will rain tomorrow in Chennai using historical rainfall patterns, engineered time-based features, and a trained Random Forest classifier.
+A machine-learning application that predicts whether it will rain tomorrow in Chennai. It combines rainfall history and seasonal features with a trained Random Forest classifier, exposed through a FastAPI service and a Streamlit interface.
 
-## Project Overview
+## Architecture
 
-This project is designed to solve a practical classification problem: predicting next-day rain/no-rain conditions for Chennai based on daily rainfall history and seasonal patterns. The workflow includes data preprocessing, feature engineering, model training, validation, and a simple API/UI for inference.
+```text
+Raw rainfall CSV
+      |
+      v
+ml/preprocess_weather_data.py
+  - clean and aggregate station records by date
+  - fill missing dates and engineer rainfall/calendar features
+      |
+      v
+Processed model-ready CSV
+      |
+      +--> ml/train_weather_models.py
+      |      - chronological train/test evaluation
+      |      - compare Logistic Regression, Decision Tree, Random Forest
+      |      - write weather_model_metrics.csv
+      |
+      +--> ml/save_model.py
+             - fit the deployable Random Forest on the processed dataset
+             - save the model bundle and metadata
+                        |
+                        v
+                FastAPI (app/)
+                 - validate prediction input
+                 - load the model bundle
+                 - return prediction and probability
+                        ^
+                        |
+                 Streamlit UI (ui/)
+                 - collect daily rainfall/history inputs
+                 - derive model features and call /predict
+```
 
-### Key results
-
-- Model type: Random Forest Classifier
-- Target: Rain tomorrow (Yes/No)
-- Best-performing baseline: Random Forest
-- Approximate accuracy: 79.4%
-- ROC-AUC: 0.888
-
-## Why this project stands out
-
-- Uses real rainfall data with time-series feature engineering
-- Includes lag and rolling rainfall features to capture short-term weather patterns
-- Adds seasonal cues such as month and monsoon signals
-- Provides both backend prediction API and interactive frontend access
-- Ready to run locally or extend for deployment
-
-## Tech Stack
-
-- Python
-- Pandas and NumPy
-- Scikit-learn
-- FastAPI
-- Streamlit
-- Joblib
+The application does not fetch live weather observations. The UI collects rainfall and recent-history values from the user; its result is a model prediction based on those inputs.
 
 ## Project Structure
 
 ```text
 Rain_Prediction_app/
 ├── app/
-│   ├── main.py
-│   ├── model_loader.py
-│   ├── predict.py
-│   └── schemas.py
+│   ├── main.py                 # FastAPI routes: /, /health, and /predict
+│   ├── model_loader.py         # Load and cache the saved model bundle
+│   ├── predict.py              # Prepare input and run model inference
+│   └── schemas.py              # Pydantic request and response schemas
 ├── ml/
 │   ├── preprocess_weather_data.py
 │   ├── train_weather_models.py
 │   └── save_model.py
 ├── ui/
-│   └── streamlit_app.py
+│   └── streamlit_app.py        # User interface and API client
 ├── data/
-│   └── (processed/raw datasets)
+│   ├── raw/
+│   │   └── chennai_city_rain_predictor_dataset.csv
+│   └── processed/
+│       └── chennai_city_rain_model_ready.csv
 ├── models/
 │   ├── weather_random_forest_model.joblib
 │   └── weather_random_forest_metadata.json
+├── .github/workflows/python-ci.yml
 ├── requirements.txt
-├── README.md
-└── weather_model_metrics.csv
+├── weather_model_metrics.csv
+└── README.md
 ```
 
-## Features
+## Data and Feature Engineering
 
-- Daily Chennai rainfall aggregation
-- Duplicate cleanup and missing-date handling
-- Lag and rolling rainfall features
-- Monsoon and calendar feature encoding
-- Model comparison and evaluation
-- Prediction API with request validation
-- Streamlit dashboard for user-friendly interaction
+`ml/preprocess_weather_data.py` reads the raw station-level CSV, validates the required columns (`District`, `Station`, `Rainfall`, and `Date`), removes invalid and duplicate records, and aggregates rainfall by date. It fills gaps in the daily calendar with zero rainfall and creates:
 
-## Quick Start
+- Rainfall lags for 1, 2, 3, and 7 days, plus 3- and 7-day rolling averages
+- Daily rain indicator, station and record counts
+- Month, day of year, and sine/cosine calendar encodings
+- Northeast monsoon indicator (October through December)
+- `RainTomorrow`, the target indicating whether city-average rainfall is greater than zero on the following day
+
+The processed CSV is written to `data/processed/chennai_city_rain_model_ready.csv`.
+
+## Model Training and Evaluation
+
+From the repository root, run these steps after installing dependencies:
+
+```bash
+python ml/preprocess_weather_data.py
+python ml/train_weather_models.py
+python ml/save_model.py
+```
+
+`train_weather_models.py` sorts the processed data by date and evaluates Logistic Regression, Decision Tree, and Random Forest models using an 80/20 chronological split. It prints classification reports and writes accuracy, precision, recall, F1, and ROC-AUC to `weather_model_metrics.csv`.
+
+`save_model.py` separately fits the deployable Random Forest using the processed dataset and saves a Joblib bundle to `models/weather_random_forest_model.joblib`. The bundle includes the model, its ordered feature list, and the scikit-learn version. `models/weather_random_forest_metadata.json` records model and feature metadata. Re-run this step after regenerating the processed dataset if you want the API to use the newly trained model.
+
+Current evaluation results in `weather_model_metrics.csv`:
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| Random Forest | 0.794 | 0.670 | 0.855 | 0.751 | 0.888 |
+| Logistic Regression | 0.793 | 0.670 | 0.846 | 0.748 | 0.891 |
+| Decision Tree | 0.774 | 0.640 | 0.864 | 0.735 | 0.878 |
+
+These are evaluation metrics from the current dataset and split, not a guarantee of prediction performance on future weather.
+
+## Local Setup
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/<your-username>/Rain_Prediction_app.git
-cd Rain_Prediction_app
+git clone https://github.com/harirammeganathan-gitman/my_chennai_weather_rain_app.git
+cd my_chennai_weather_rain_app
 ```
 
-### 2. Create a virtual environment
+### 2. Create and activate a virtual environment
 
 ```bash
 python -m venv .venv
 ```
-
-Activate it:
 
 Windows:
 
@@ -98,34 +133,45 @@ source .venv/bin/activate
 ### 3. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
+
+The repository includes processed data and a model artifact, so the API can be started without rerunning training. Run the three ML workflow commands above when you want to rebuild them.
 
 ## Run the Application
 
 ### Start the API
 
+From the repository root:
+
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Open the API docs here:
+The API provides:
 
-```text
-http://localhost:8000/docs
-```
+- `GET /` — basic service status
+- `GET /health` — checks whether the model bundle can be loaded
+- `POST /predict` — validates input and returns a prediction
+- `GET /docs` — interactive Swagger documentation
 
 ### Start the Streamlit UI
+
+In a second terminal with the virtual environment activated:
 
 ```bash
 streamlit run ui/streamlit_app.py
 ```
 
-This launches the interactive Chennai Rain Predictor dashboard.
+**API endpoint note:** the Streamlit app currently sends requests to a hosted API URL defined by `API_URL` in `ui/streamlit_app.py`. Starting the local API does not automatically make the UI use it. To use your local API, change that value to `http://localhost:8000/predict` before launching Streamlit.
 
-## API Example
+The UI accepts a target date, today's rainfall, rain-today status, station/record counts, and rainfall values for the previous seven days. It derives the lag, rolling-average, and calendar features expected by the backend, then displays the prediction and probability.
 
-The backend accepts a JSON payload aligned with the trained model features:
+## API Contract
+
+`POST /predict` expects all 17 model features. The request schema in `app/schemas.py` validates their types and configured constraints; extra fields are rejected.
+
+Example request:
 
 ```json
 {
@@ -149,7 +195,7 @@ The backend accepts a JSON payload aligned with the trained model features:
 }
 ```
 
-Example request:
+Example `curl` call:
 
 ```bash
 curl -X POST "http://localhost:8000/predict" \
@@ -175,21 +221,13 @@ curl -X POST "http://localhost:8000/predict" \
   }'
 ```
 
-## Model and Data
+The response contains `predicted_rain_tomorrow` (`1` for rain, `0` for no rain), `predicted_probability`, and `model_name`.
 
-The project uses historical Chennai rainfall records and transforms them into a supervised learning dataset with engineered variables such as:
+## Continuous Integration
 
-- rainfall lag values
-- rolling averages
-- monthly seasonality
-- day-of-year cycles
-- monsoon indicators
+The GitHub Actions workflow in `.github/workflows/python-ci.yml` runs for pushes and pull requests targeting `main` or `master`. It tests Python 3.10 and 3.11, installs `requirements.txt`, compiles the preprocessing, training, and prediction modules, and smoke-checks imports of pandas, NumPy, scikit-learn, and Joblib.
 
-This feature design helps the classifier capture both temporal and seasonal rainfall trends.
-
-## Project Status
-
-Completed and ready to use locally for prediction, experimentation, and portfolio demonstration.
+The workflow currently checks syntax and core imports; it does not run `pytest`.
 
 ## License
 
