@@ -32,9 +32,9 @@ jobs:
 
       - name: Validate Python syntax
         run: |
-          python -m py_compile preprocess_weather_data.py
-          python -m py_compile train_weather_models.py
-          python -m py_compile predict_weather.py
+          python -m py_compile ml/preprocess_weather_data.py
+          python -m py_compile ml/train_weather_models.py
+          python -m py_compile app/predict.py
 
       - name: Smoke check imports
         run: |
