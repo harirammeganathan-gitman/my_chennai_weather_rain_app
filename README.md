@@ -2,6 +2,14 @@
 
 A machine-learning application that predicts whether it will rain tomorrow in Chennai. It combines rainfall history and seasonal features with a trained Random Forest classifier, exposed through a FastAPI service and a Streamlit interface.
 
+## Live Deployment
+
+- **Streamlit app:** [Open the Chennai Rain Predictor](https://hrmmychennaiweatherrainapp.streamlit.app/)
+- **FastAPI service:** [API root](https://my-chennai-weather-rain-app.onrender.com/)
+- **Interactive API docs:** [Swagger UI](https://my-chennai-weather-rain-app.onrender.com/docs)
+- **API health:** [Health check](https://my-chennai-weather-rain-app.onrender.com/health)
+- **Prediction endpoint:** `POST https://my-chennai-weather-rain-app.onrender.com/predict`
+
 ## Architecture
 
 ```text
@@ -163,7 +171,7 @@ In a second terminal with the virtual environment activated:
 streamlit run ui/streamlit_app.py
 ```
 
-**API endpoint note:** the Streamlit app currently sends requests to a hosted API URL defined by `API_URL` in `ui/streamlit_app.py`. Starting the local API does not automatically make the UI use it. To use your local API, change that value to `http://localhost:8000/predict` before launching Streamlit.
+**API endpoint note:** the Streamlit app currently sends requests to the hosted API URL defined by `API_URL` in `ui/streamlit_app.py`. Starting the local API does not automatically make the UI use it. To use your local API, change that value to `http://localhost:8000/predict` before launching Streamlit.
 
 The UI accepts a target date, today's rainfall, rain-today status, station/record counts, and rainfall values for the previous seven days. It derives the lag, rolling-average, and calendar features expected by the backend, then displays the prediction and probability.
 
